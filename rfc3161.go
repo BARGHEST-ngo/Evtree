@@ -4,14 +4,41 @@ import (
 	"bytes"
 	"crypto"
 	"crypto/sha256"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
+	"time"
 
 	"github.com/digitorus/timestamp"
 )
 
 const DefaultTSA = "https://freetsa.org/tsr"
+
+var DefaultTSAs = []string{
+	"http://timestamp.digicert.com",
+	"http://timestamp.sectigo.com",
+	"http://timestamp.globalsign.com/tsa/r6advanced1",
+	"http://time.certum.pl",
+	DefaultTSA,
+}
+
+var tsaClient = &http.Client{Timeout: 10 * time.Second}
+
+func TimestampAny(bag *Acquisition, tsaURLs ...string) error {
+	if len(tsaURLs) == 0 {
+		tsaURLs = DefaultTSAs
+	}
+	var errs []error
+	for _, url := range tsaURLs {
+		err := Timestamp(bag, url)
+		if err == nil {
+			return nil
+		}
+		errs = append(errs, fmt.Errorf("%s: %w", url, err))
+	}
+	return errors.Join(errs...)
+}
 
 func Timestamp(bag *Acquisition, tsaURL string) error {
 	hash := bag.Root.Hash
@@ -24,7 +51,7 @@ func Timestamp(bag *Acquisition, tsaURL string) error {
 		return fmt.Errorf("creating timestamp request: %w", err)
 	}
 
-	resp, err := http.Post(tsaURL, "application/timestamp-query", bytes.NewReader(req))
+	resp, err := tsaClient.Post(tsaURL, "application/timestamp-query", bytes.NewReader(req))
 	if err != nil {
 		return fmt.Errorf("sending timestamp request: %w", err)
 	}
