@@ -28,7 +28,7 @@ func TestTimestampAndVerify(t *testing.T) {
 
 	bag := makeAcquisition(t)
 
-	if err := Timestamp(&bag, DefaultTSA); err != nil {
+	if err := TimestampAny(&bag); err != nil {
 		t.Fatalf("Timestamp: %v", err)
 	}
 
@@ -51,7 +51,7 @@ func TestVerifyTimestampTamperedAcquisition(t *testing.T) {
 
 	bag := makeAcquisition(t)
 
-	if err := Timestamp(&bag, DefaultTSA); err != nil {
+	if err := TimestampAny(&bag); err != nil {
 		t.Fatalf("Timestamp: %v", err)
 	}
 
