@@ -36,7 +36,7 @@ func TestAcquireEntries_OK(t *testing.T) {
 		t.Fatalf("expected non-nil root")
 	}
 
-	want := dirHash(leafHash("a.txt", 1, shaA), leafHash("b.txt", 2, shaB))
+	want := dirHash(leafChild("a.txt", 1, shaA), leafChild("b.txt", 2, shaB))
 	if acq.Root.Hash != want {
 		t.Errorf("root mismatch: got %x, want %x", acq.Root.Hash, want)
 	}

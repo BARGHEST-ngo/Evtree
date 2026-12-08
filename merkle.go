@@ -2,6 +2,7 @@ package evtree
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"path"
 	"path/filepath"
@@ -111,6 +112,8 @@ func buildTreeNode(node *dirNode) *TreeNode {
 	combined := make([]byte, 1, 1+32*len(childList))
 	combined[0] = 0x01
 	for _, c := range childList {
+		combined = binary.BigEndian.AppendUint64(combined, uint64(len(c.name)))
+		combined = append(combined, c.name...)
 		combined = append(combined, c.hash[:]...)
 	}
 	result.Hash = Hash32(sha256.Sum256(combined))

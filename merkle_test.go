@@ -2,6 +2,7 @@ package evtree
 
 import (
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"fmt"
 	"testing"
@@ -14,11 +15,21 @@ func leafHash(name string, size int64, h Hash32) Hash32 {
 	return Hash32(sha256.Sum256(append([]byte{0x00}, []byte(leafStr)...)))
 }
 
-func dirHash(hashes ...Hash32) Hash32 {
-	buf := make([]byte, 1, 1+32*len(hashes))
-	buf[0] = 0x01
-	for _, h := range hashes {
-		buf = append(buf, h[:]...)
+type testChild struct {
+	name string
+	hash Hash32
+}
+
+func leafChild(name string, size int64, h Hash32) testChild {
+	return testChild{name, leafHash(name, size, h)}
+}
+
+func dirHash(children ...testChild) Hash32 {
+	buf := []byte{0x01}
+	for _, c := range children {
+		buf = binary.BigEndian.AppendUint64(buf, uint64(len(c.name)))
+		buf = append(buf, c.name...)
+		buf = append(buf, c.hash[:]...)
 	}
 	return Hash32(sha256.Sum256(buf))
 }
@@ -56,7 +67,7 @@ func TestBuildMerkleSingleEntry(t *testing.T) {
 	e := FileEntry{Path: "hello.txt", Size: 5, Sha256: sha}
 	root := BuildMerkle([]FileEntry{e}).Hash
 
-	want := dirHash(leafHash("hello.txt", 5, sha))
+	want := dirHash(leafChild("hello.txt", 5, sha))
 	if root != want {
 		t.Errorf("single entry: got %x, want %x", root, want)
 	}
@@ -71,7 +82,7 @@ func TestBuildMerkleTwoEntries(t *testing.T) {
 	}
 	root := BuildMerkle(entries).Hash
 
-	want := dirHash(leafHash("a.txt", 1, shaA), leafHash("b.txt", 2, shaB))
+	want := dirHash(leafChild("a.txt", 1, shaA), leafChild("b.txt", 2, shaB))
 	if root != want {
 		t.Errorf("two entries: got %x, want %x", root, want)
 	}
@@ -115,8 +126,8 @@ func TestBuildMerkleSubdirectories(t *testing.T) {
 	}
 	tree := BuildMerkle(entries)
 
-	hCmd := dirHash(leafHash("help.go", 30, shaHelp), leafHash("run.go", 50, shaRun))
-	want := dirHash(hCmd, leafHash("main.go", 100, shaMain))
+	hCmd := dirHash(leafChild("help.go", 30, shaHelp), leafChild("run.go", 50, shaRun))
+	want := dirHash(testChild{"cmd", hCmd}, leafChild("main.go", 100, shaMain))
 
 	if tree.Hash != want {
 		t.Errorf("subdirectories: got %x, want %x", tree.Hash, want)
@@ -155,5 +166,20 @@ func TestBuildMerklePathMatters(t *testing.T) {
 
 	if r1 == r2 {
 		t.Error("different paths must produce different roots")
+	}
+}
+
+func TestDirectoryRenameChangesRoot(t *testing.T) {
+	h := Hash32{1}
+	a := BuildMerkle([]FileEntry{
+		{Path: "dcim/x.txt", Size: 3, Sha256: h},
+		{Path: "zz.txt", Size: 1, Sha256: h},
+	})
+	b := BuildMerkle([]FileEntry{
+		{Path: "downloads/x.txt", Size: 3, Sha256: h},
+		{Path: "zz.txt", Size: 1, Sha256: h},
+	})
+	if a.Hash == b.Hash {
+		t.Error("expected root hash to change when a directory is renamed")
 	}
 }
